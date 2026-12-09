@@ -620,10 +620,18 @@
                     <input type="text" id="guide-form-name" placeholder="VD: 01. /checkphone - Lục điện thoại nhân vật" required class="w-full px-4 py-2.5 rounded-xl border border-purple-200 bg-purple-50/40 focus:outline-none focus:ring-2 focus:ring-purple-400">
                 </div>
 
-                <!-- 3. Miêu tả chỉ dẫn -->
-                <div>
-                    <label class="block font-bold mb-1">3. Miêu tả chỉ dẫn:</label>
-                    <input type="text" id="guide-form-desc" placeholder="Mô tả ngắn gọn công dụng của chỉ dẫn này..." required class="w-full px-4 py-2.5 rounded-xl border border-purple-200 bg-purple-50/40 focus:outline-none focus:ring-2 focus:ring-purple-400">
+                <!-- 3. Miêu tả chỉ dẫn (Tách làm 2 ô: In đậm & In nghiêng + Nút thêm dòng +) -->
+                <div class="pt-1">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <div>
+                            <label class="block font-bold text-purple-900">3. Miêu tả chỉ dẫn:</label>
+                            <span class="text-[11px] text-purple-600">Ô 1 hiển thị <strong>In đậm</strong>, Ô 2 hiển thị <em>In nghiêng</em> (VD: Ô 1 "Cú pháp:" - Ô 2 "/fb: [Nội dung]")</span>
+                        </div>
+                        <button type="button" onclick="addKeyValueRow('guide-form-desc-container', '', '')" class="w-7 h-7 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-base flex items-center justify-center shadow-sm transition cursor-pointer flex-shrink-0" title="Thêm dòng miêu tả mới">
+                            +
+                        </button>
+                    </div>
+                    <div id="guide-form-desc-container" class="space-y-2"></div>
                 </div>
 
                 <!-- 4. Nội dung chính của chỉ dẫn -->
@@ -669,7 +677,7 @@
                     <span id="guide-modal-index-badge" class="text-xs font-bold text-purple-400"></span>
                 </div>
                 <h3 id="guide-modal-name" class="text-xl sm:text-2xl font-bold text-purple-950 leading-snug"></h3>
-                <p id="guide-modal-desc" class="text-xs sm:text-sm text-purple-800/90 leading-relaxed"></p>
+                <div id="guide-modal-desc" class="text-xs sm:text-sm text-purple-800/90 leading-relaxed space-y-1"></div>
             </div>
 
             <div class="mt-4 pt-4 border-t border-purple-100 space-y-4">
@@ -1365,6 +1373,33 @@
             return c;
         }
 
+        function normalizeGuideDescList(rawDesc) {
+            if (Array.isArray(rawDesc)) {
+                return rawDesc
+                    .map(it => (it && typeof it === 'object')
+                        ? { bold: String(it.bold || '').trim(), italic: String(it.italic || '').trim() }
+                        : { bold: '', italic: String(it || '').trim() })
+                    .filter(it => it.bold.length > 0 || it.italic.length > 0);
+            }
+            const str = String(rawDesc || '').trim();
+            return str ? [{ bold: '', italic: str }] : [];
+        }
+
+        function getGuideDescPlainText(g) {
+            const items = normalizeGuideDescList(g && g.desc);
+            return items.map(it => [it.bold, it.italic].filter(Boolean).join(' ')).join(' • ');
+        }
+
+        function renderGuideDescHtml(g) {
+            const items = normalizeGuideDescList(g && g.desc);
+            if (items.length === 0) return '';
+            return items.map(it => {
+                const bText = escapeHtml(it.bold);
+                const iText = escapeHtml(it.italic);
+                return `<div class="leading-relaxed text-purple-950">${bText ? `<strong class="font-bold text-purple-900 mr-1.5">${bText}</strong>` : ''}${iText ? `<em class="italic text-purple-800/95">${iText}</em>` : ''}</div>`;
+            }).join('');
+        }
+
         function normalizeGuideItem(g) {
             if (!g || typeof g !== 'object') return g;
             const ver = (g.version || 'TEXT').toUpperCase();
@@ -1372,7 +1407,7 @@
                 id: Number(g.id) || Date.now(),
                 version: ver === 'HTML' ? 'HTML' : 'TEXT',
                 name: String(g.name || '').trim(),
-                desc: String(g.desc || '').trim(),
+                desc: normalizeGuideDescList(g.desc),
                 content: String(g.content || ''),
                 gallery: Array.isArray(g.gallery) ? g.gallery.filter(u => u && u.trim()) : []
             };
@@ -2260,7 +2295,7 @@
                 }
                 if (!q) return true;
                 return (item.name || '').toLowerCase().includes(q)
-                    || (item.desc || '').toLowerCase().includes(q)
+                    || getGuideDescPlainText(item).toLowerCase().includes(q)
                     || (item.content || '').toLowerCase().includes(q);
             });
         }
@@ -2370,9 +2405,9 @@
                         </h3>
 
                         <!-- 3. Miêu tả chỉ dẫn -->
-                        <p class="text-xs sm:text-[13px] font-medium text-purple-900 leading-relaxed line-clamp-2">
-                            ${escapeHtml(item.desc)}
-                        </p>
+                        <div class="text-xs sm:text-[13px] text-purple-900 leading-relaxed space-y-0.5 max-h-16 overflow-y-auto guide-code-scroll">
+                            ${renderGuideDescHtml(item)}
+                        </div>
 
                         <!-- 4. Nội dung chính của chỉ dẫn (chỉ show vài dòng và có thanh cuộn) -->
                         <div class="bg-purple-50/75 border border-purple-100 rounded-2xl p-3.5 h-36 overflow-y-auto guide-code-scroll text-xs text-purple-950/90 whitespace-pre-wrap break-words leading-relaxed font-mono select-all">${escapeHtml(item.content)}</div>
@@ -2408,7 +2443,7 @@
             const idx = guidesListData.findIndex(g => g.id === guideId);
             document.getElementById('guide-modal-index-badge').innerText = idx !== -1 ? `#${String(idx + 1).padStart(2, '0')}` : '';
             document.getElementById('guide-modal-name').innerText = item.name;
-            document.getElementById('guide-modal-desc').innerText = item.desc;
+            document.getElementById('guide-modal-desc').innerHTML = renderGuideDescHtml(item);
             document.getElementById('guide-modal-content').textContent = item.content;
 
             // Nạp album ảnh đính kèm của chỉ dẫn (nếu có)
@@ -2494,6 +2529,10 @@
             const radios = document.querySelectorAll('input[name="guide-version-radio"]');
             radios.forEach(r => { r.checked = (r.value === 'HTML'); });
 
+            const descContainer = document.getElementById('guide-form-desc-container');
+            descContainer.innerHTML = '';
+            addKeyValueRow('guide-form-desc-container', '', '');
+
             const gContainer = document.getElementById('guide-form-gallery-container');
             gContainer.innerHTML = '';
             addGuideGalleryImageField('');
@@ -2509,7 +2548,16 @@
             document.getElementById('guide-form-title').innerText = "✏️ Sửa Chỉ Dẫn";
             document.getElementById('guide-form-id').value = item.id;
             document.getElementById('guide-form-name').value = item.name;
-            document.getElementById('guide-form-desc').value = item.desc;
+
+            const descContainer = document.getElementById('guide-form-desc-container');
+            descContainer.innerHTML = '';
+            const descItems = normalizeGuideDescList(item.desc);
+            if (descItems.length > 0) {
+                descItems.forEach(d => addKeyValueRow('guide-form-desc-container', d.bold || '', d.italic || ''));
+            } else {
+                addKeyValueRow('guide-form-desc-container', '', '');
+            }
+
             document.getElementById('guide-form-content').value = item.content;
 
             const radios = document.querySelectorAll('input[name="guide-version-radio"]');
@@ -2539,13 +2587,16 @@
             const checkedRadio = document.querySelector('input[name="guide-version-radio"]:checked');
             const version = checkedRadio ? checkedRadio.value : 'TEXT';
             const name = document.getElementById('guide-form-name').value.trim();
-            const desc = document.getElementById('guide-form-desc').value.trim();
+            const desc = collectKeyValueRows('guide-form-desc-container');
             const content = document.getElementById('guide-form-content').value;
 
             const galleryInputs = document.querySelectorAll('.guide-gallery-image-url');
             const gallery = Array.from(galleryInputs).map(inp => inp.value.trim()).filter(v => v.length > 0);
 
-            if (!name || !desc || !content.trim()) return;
+            if (!name || desc.length === 0 || !content.trim()) {
+                alert("Huyên Huyên nhớ nhập đầy đủ Tên, ít nhất 1 dòng Miêu tả chỉ dẫn và Nội dung chính nhé 💜");
+                return;
+            }
 
             const payloadItem = {
                 id: id ? Number(id) : (guidesListData.length > 0 ? Math.max(...guidesListData.map(g => g.id)) + 1 : 1),
